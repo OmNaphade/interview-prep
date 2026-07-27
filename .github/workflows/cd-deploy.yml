@@ -70,13 +70,22 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
       
+      - name: Generate image metadata
+        id: meta
+        run: |
+          USERNAME=${{ secrets.DOCKER_USERNAME }}
+          echo "image=docker.io/${USERNAME}/interview-hub-backend" >> $GITHUB_OUTPUT
+      
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:latest,docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.ref_name }},docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.sha }}
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ github.ref_name }}
+            ${{ steps.meta.outputs.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       
@@ -84,7 +93,7 @@ jobs:
         run: |
           echo "### Docker Image Pushed 🐳" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Image:** \`docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:latest\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`${{ steps.meta.outputs.image }}:latest\`" >> $GITHUB_STEP_SUMMARY
           echo "**Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Branch:** \`${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
 
