@@ -59,7 +59,7 @@ AI-powered interview preparation platform. Practice DSA, system design, and codi
               ┌───────────▼──────┐  ┌────────▼──────────┐
               │  Groq API        │  │  PostgreSQL + pgv  │
               │  Ollama (local)  │  │  (pgvector ext.)   │
-              └──────────────────┘  └───────────────────-┘
+              └──────────────────┘  └───────────────────┘
 ```
 
 ---
@@ -387,7 +387,7 @@ All endpoints are under **`/api/v1`**. Protected routes require `Authorization: 
 | `GET` | `/progress` | ✅ | — | `List<TopicProgress>` |
 | `PUT` | `/progress/:topic/:stepName` | ✅ | `{ status: "done"\|"pending" }` | `TopicProgress` |
 
-`TopicProgress` shape: `{ topic, completedSteps, questionsAttempted, questionsCorrect, proficiencyLevel }`  
+`TopicProgress` shape: `{ topic, completedSteps, questionsAttempted, questionsCorrect, proficiencyLevel }`
 `completedSteps` is a comma-separated string: `"theory,coding,interview"`
 
 ### Bookmarks — `/api/v1/bookmarks`
@@ -443,7 +443,12 @@ Supported file types: **PDF, DOCX, TXT, MD**. Max size: **100 MB**.
 
 ```json
 {
-  "content": [...],
+  "content": [
+    {
+      "id": "example-id",
+      "field": "value"
+    }
+  ],
   "pageNumber": 0,
   "pageSize": 20,
   "totalElements": 100,
@@ -618,11 +623,11 @@ password_reset_tokens
 
 ### Proficiency Level Logic (computed in entity)
 
-```java
+```
 score = (questionsCorrect / questionsAttempted) * 100
-score >= 80  → "advanced"
-score >= 50  → "intermediate"
-score <  50  → "beginner"
+score >= 80  -> "advanced"
+score >= 50  -> "intermediate"
+score <  50  -> "beginner"
 ```
 
 ---
@@ -664,7 +669,9 @@ npm run test:coverage
 
 ## CI/CD
 
-Continuous integration runs on **GitHub Actions** (`.github/workflows/ci-test.yml`) on every push and pull request to `main` / `develop`.
+### Continuous Integration (CI)
+
+Runs on **GitHub Actions** (`.github/workflows/ci-test.yml`) on every push and pull request to `main` / `develop`.
 
 | Job | Runner | Steps |
 |---|---|---|
@@ -673,15 +680,34 @@ Continuous integration runs on **GitHub Actions** (`.github/workflows/ci-test.ym
 | **docker-build** | ubuntu-latest | Builds the backend image via Buildx with GHA layer caching (runs after tests pass, push events only) |
 | **status-check** | ubuntu-latest | Aggregates job results and fails the pipeline if any job failed |
 
-An optional deployment workflow (`.github/workflows/cd-deploy.yml`) is included as a template for pushing images to a registry and deploying to staging/production with health checks and rollback.
+### Continuous Deployment (CD)
 
-### Enabling image push / deploy
-Add these repository secrets under **Settings → Secrets and variables → Actions**:
+Triggered after successful CI completion (`.github/workflows/cd-deploy.yml`). Automatically triggered on successful CI completion to `main` branch, or manually via workflow dispatch.
+
+| Job | Purpose | Deployment |
+|---|---|---|
+| **deploy-decision** | Evaluates CI status and determines if deployment should proceed | Decision gate |
+| **push-docker-image** | Authenticates to Docker Hub and builds/pushes backend image to registry with tags (latest, branch, commit SHA) | Docker Hub registry |
+| **deploy-staging** | SSH-based deployment to staging environment with health checks and Slack notifications | Staging server |
+| **deploy-production** | Blue-green deployment to production with smoke tests, Slack notifications, and automatic rollback on failure | Production server |
+| **rollback-production** | Automatic rollback to previous image if production deployment fails | Production server |
+
+### Required Secrets for CD Pipeline
+
+Configure these under **Settings → Secrets and variables → Actions**:
 
 | Secret | Purpose |
 |---|---|
-| `DOCKER_USERNAME` | Docker Hub username |
-| `DOCKER_PASSWORD` | Docker Hub access token |
+| `DOCKER_USERNAME` | Docker Hub username for image push |
+| `DOCKER_PASSWORD` | Docker Hub Personal Access Token (with Read & Write permissions) |
+| `STAGING_SERVER_HOST` | Staging server hostname/IP |
+| `STAGING_SERVER_USER` | SSH username for staging server |
+| `STAGING_SERVER_SSH_KEY` | SSH private key for staging server |
+| `PROD_SERVER_HOST` | Production server hostname/IP |
+| `PROD_SERVER_USER` | SSH username for production server |
+| `PROD_SERVER_SSH_KEY` | SSH private key for production server |
+| `PROD_DOMAIN` | Production domain for health checks |
+| `SLACK_WEBHOOK` | Slack webhook URL for deployment notifications |
 
 ---
 
