@@ -20,7 +20,8 @@ AI-powered interview preparation platform. Practice DSA, system design, and codi
 12. [Security Model](#security-model)
 13. [Database Schema](#database-schema)
 14. [Testing](#testing)
-15. [Design Principles](#design-principles)
+15. [CI/CD](#cicd)
+16. [Design Principles](#design-principles)
 
 ---
 
@@ -236,7 +237,7 @@ interview-hub/
 
 - **Java 17+** (`java -version`)
 - **Maven 3.8+** (`mvn -version`)
-- **Node.js 18+** (`node -version`)
+- **Node.js 20+** (`node -version`)
 - **Docker + Docker Compose** (for PostgreSQL)
 - **Ollama** (optional, for local AI) — [ollama.ai](https://ollama.ai)
 - A **Groq API key** (optional, for cloud AI) — [console.groq.com](https://console.groq.com)
@@ -658,6 +659,29 @@ npm run test:coverage
 | Hooks | `useStatusPoller`, `useChatSession`, `useBookmark` | 10 |
 | API contracts | `services/api` | 8 |
 | Constants | `topics`, `ui` | 7 |
+
+---
+
+## CI/CD
+
+Continuous integration runs on **GitHub Actions** (`.github/workflows/ci-test.yml`) on every push and pull request to `main` / `develop`.
+
+| Job | Runner | Steps |
+|---|---|---|
+| **backend-test** | ubuntu-latest | JDK 21 (Temurin) · `mvn clean package` · `mvn test` against PostgreSQL 15 + Redis 7 service containers · uploads surefire reports |
+| **frontend-build** | ubuntu-latest (Node 20.x & 22.x matrix) | `npm install` · `npm run lint` · `npm run build` |
+| **docker-build** | ubuntu-latest | Builds the backend image via Buildx with GHA layer caching (runs after tests pass, push events only) |
+| **status-check** | ubuntu-latest | Aggregates job results and fails the pipeline if any job failed |
+
+An optional deployment workflow (`.github/workflows/cd-deploy.yml`) is included as a template for pushing images to a registry and deploying to staging/production with health checks and rollback.
+
+### Enabling image push / deploy
+Add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+| Secret | Purpose |
+|---|---|
+| `DOCKER_USERNAME` | Docker Hub username |
+| `DOCKER_PASSWORD` | Docker Hub access token |
 
 ---
 
