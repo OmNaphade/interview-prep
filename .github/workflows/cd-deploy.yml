@@ -76,10 +76,7 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: |
-            docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:latest
-            docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.ref_name }}
-            docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.sha }}
+          tags: docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:latest,docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.ref_name }},docker.io/${{ secrets.DOCKER_USERNAME }}/interview-hub-backend:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       
