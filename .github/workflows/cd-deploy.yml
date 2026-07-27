@@ -1,0 +1,296 @@
+name: CD - Deploy to Production
+
+# Trigger on successful CI completion on main branch
+on:
+  workflow_run:
+    workflows: ["CI - Build & Test"]
+    types: [completed]
+    branches: [main]
+  
+  # Manual trigger for emergency deployments
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/interview-hub-backend
+
+jobs:
+  deploy-decision:
+    name: Decide Deployment
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+    
+    steps:
+      - name: Check CI Status
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_run" ]; then
+            if [ "${{ github.event.workflow_run.conclusion }}" == "success" ]; then
+              echo "should_deploy=true" >> $GITHUB_OUTPUT
+              echo "✅ CI passed - Ready for deployment"
+            else
+              echo "should_deploy=false" >> $GITHUB_OUTPUT
+              echo "❌ CI failed - Skipping deployment"
+            fi
+          else
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            echo "Manual deployment triggered"
+          fi
+
+  push-docker-image:
+    name: Docker - Push Image to Registry
+    runs-on: ubuntu-latest
+    needs: deploy-decision
+    if: needs.deploy-decision.outputs.should_deploy == 'true'
+    
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      
+      - name: Log image details
+        run: |
+          echo "### Docker Image Pushed 🐳" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Branch:** \`${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [deploy-decision, push-docker-image]
+    if: needs.deploy-decision.outputs.should_deploy == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'
+    
+    steps:
+      - name: SSH Deploy to Staging
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.STAGING_SERVER_HOST }}
+          username: ${{ secrets.STAGING_SERVER_USER }}
+          key: ${{ secrets.STAGING_SERVER_SSH_KEY }}
+          script: |
+            cd /app/interview-hub
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            docker-compose -f docker-compose.staging.yml down
+            docker-compose -f docker-compose.staging.yml up -d
+            docker-compose -f docker-compose.staging.yml logs -f --tail=20 backend
+      
+      - name: Health Check - Staging
+        run: |
+          echo "Waiting for service to be ready..."
+          for i in {1..30}; do
+            if curl -f http://${{ secrets.STAGING_SERVER_HOST }}:8080/api/v1/status/health > /dev/null 2>&1; then
+              echo "✅ Service is healthy"
+              exit 0
+            fi
+            echo "Attempt $i/30... waiting 10 seconds"
+            sleep 10
+          done
+          echo "❌ Health check failed"
+          exit 1
+      
+      - name: Notify Slack - Staging
+        if: always()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "Staging Deployment ${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Staging Deployment ${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}*\n*Commit:* ${{ github.sha }}\n*Branch:* ${{ github.ref_name }}"
+                  }
+                }
+              ]
+            }
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [deploy-decision, push-docker-image]
+    if: needs.deploy-decision.outputs.should_deploy == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    
+    environment:
+      name: production
+      url: https://interview-hub.yourcompany.com
+    
+    steps:
+      - name: Confirm Deployment
+        run: echo "Deploying to PRODUCTION - Commit ${{ github.sha }}"
+      
+      - name: Blue-Green Deploy to Production
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PROD_SERVER_HOST }}
+          username: ${{ secrets.PROD_SERVER_USER }}
+          key: ${{ secrets.PROD_SERVER_SSH_KEY }}
+          script: |
+            cd /app/interview-hub
+            
+            # Pull new image
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            
+            # Stop old container (green)
+            docker-compose -f docker-compose.prod.yml down || true
+            
+            # Start new container (blue)
+            docker-compose -f docker-compose.prod.yml up -d
+            
+            # Wait for startup
+            sleep 10
+            
+            # Show logs
+            docker-compose -f docker-compose.prod.yml logs -f --tail=20 backend
+      
+      - name: Health Check - Production
+        run: |
+          echo "Waiting for service to be ready..."
+          for i in {1..30}; do
+            if curl -f https://${{ secrets.PROD_DOMAIN }}/api/v1/status/health > /dev/null 2>&1; then
+              echo "✅ Service is healthy"
+              exit 0
+            fi
+            echo "Attempt $i/30... waiting 10 seconds"
+            sleep 10
+          done
+          echo "❌ Health check failed"
+          exit 1
+      
+      - name: Run Smoke Tests
+        run: |
+          echo "Running smoke tests against production..."
+          # Add your smoke test script here
+          curl -f https://${{ secrets.PROD_DOMAIN }}/api/v1/status/health
+      
+      - name: Notify Slack - Production
+        if: always()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "Production Deployment ${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Production Deployment ${{ job.status == 'success' && '✅ SUCCESS' || '❌ FAILED' }}*\n*Commit:* ${{ github.sha }}\n*Author:* ${{ github.actor }}\n*Timestamp:* ${{ github.event.head_commit.timestamp }}"
+                  }
+                }
+              ]
+            }
+      
+      - name: Create Deployment Record
+        if: success()
+        run: |
+          echo "Deployment successful!"
+          echo "Image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
+          echo "Deployed at: $(date)"
+
+  rollback-production:
+    name: Rollback Production (on failure)
+    runs-on: ubuntu-latest
+    needs: deploy-production
+    if: failure()
+    
+    steps:
+      - name: SSH Rollback
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PROD_SERVER_HOST }}
+          username: ${{ secrets.PROD_SERVER_USER }}
+          key: ${{ secrets.PROD_SERVER_SSH_KEY }}
+          script: |
+            cd /app/interview-hub
+            
+            # Get previous image tag (from git)
+            PREV_TAG=$(git describe --tags --abbrev=0 --skip=1 2>/dev/null || echo "latest")
+            
+            echo "Rolling back to previous version: $PREV_TAG"
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${PREV_TAG}
+            docker-compose -f docker-compose.prod.yml down
+            docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${PREV_TAG} ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            docker-compose -f docker-compose.prod.yml up -d
+            docker-compose -f docker-compose.prod.yml logs -f --tail=20 backend
+      
+      - name: Health Check - After Rollback
+        run: |
+          echo "Verifying rolled-back service..."
+          for i in {1..15}; do
+            if curl -f https://${{ secrets.PROD_DOMAIN }}/api/v1/status/health > /dev/null 2>&1; then
+              echo "✅ Rollback successful - Service is healthy"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "❌ Rollback health check failed"
+          exit 1
+      
+      - name: Notify Slack - Rollback
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "⚠️ Production Rollback Executed",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*⚠️ Production Rollback Executed*\n*Failed Commit:* ${{ github.sha }}\n*Action Required:* Check deployment logs\n*Slack:* Investigating..."
+                  }
+                }
+              ]
+            }

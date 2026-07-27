@@ -1,269 +1,132 @@
-# Interview Hub 🎯
-> AI-powered interview preparation platform with semantic search, RAG pipelines, Docker code execution, and specialised chat modes.
+# Interview Hub
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-1D9E75?style=flat-square)](https://interview-hub-frontend.netlify.app)
-<!-- [![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=github-actions)](https://github.com/OmNaphade/interview-hub/actions) -->
-[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
-
-> ⚠️ **Heads up:** The backend runs on Render's free tier — it spins down after inactivity. Questions may take a moment to load on every visit. Please be patient.
-
-> 🚧 **Work in progress:** This project is actively under development. Some features may be incomplete or change without notice.
+AI-powered interview preparation platform. Practice DSA, system design, and coding questions with AI feedback, track your progress, and chat with AI assistants (Groq + Ollama).
 
 ---
 
-## What It Does
+## Table of Contents
 
-Interview Hub helps engineers prepare for technical interviews using AI — not static question banks. Practice across 12 topics, run code live in the browser, chat with an AI coach, and track your progress over time.
-
-- **4,800+ questions** across 12 topics — DSA, Java, System Design, DevOps, SQL, and more
-- **RAG pipeline** — ingest PDFs, DOCX files, and URLs into a searchable knowledge base
-- **5 specialised chat modes** — each with its own system prompt and retrieval context
-- **Code playground** — run code in 8 languages via isolated Docker containers
-- **Mock interview engine** — AI-powered answer scoring via GROQ
-- **Progress tracking** — per-topic study tracking, bookmarks, and completion stats
-- **Full auth** — email/password, Google OAuth, GitHub OAuth
-- **Admin monitoring** — request metrics, endpoint latency, GROQ/container activity, runtime health
-
----
-
-## Screenshots
-
-### Dashboard
-![Dashboard](./assets/home-page.png)
-
-### Topic Questions
-![Topic Questions](./assets/questions-java.png)
-
-### AI Chat
-![AI Chat](./assets/chat-page.png)
-
-### Code Playground
-![Code Playground](./assets/coding-playground.png)
-
-### Login
-![Login](./assets/login-page.png)
-
-### Admin Dashboard
-![Admin Dashboard](./assets/admin-dashboard.png)
+1. [Architecture Overview](#architecture-overview)
+2. [Application Flow](#application-flow)
+3. [Project Structure](#project-structure)
+4. [Tech Stack](#tech-stack)
+5. [Prerequisites](#prerequisites)
+6. [Local Setup](#local-setup)
+7. [Environment Variables](#environment-variables)
+8. [API Reference](#api-reference)
+9. [Frontend Pages & Components](#frontend-pages--components)
+10. [State Management](#state-management)
+11. [AI Services](#ai-services)
+12. [Security Model](#security-model)
+13. [Database Schema](#database-schema)
+14. [Testing](#testing)
+15. [Design Principles](#design-principles)
 
 ---
 
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, Vite, Tailwind CSS, Zustand, React Router v6 |
-| Backend | Node.js, Express.js, Prisma ORM |
-| Database | PostgreSQL + pgvector |
-| AI — Chat | GROQ Cloud (`llama-3.1-8b-instant`) |
-| AI — Embeddings | Ollama (`nomic-embed-text`) |
-| Code Execution | Docker (isolated containers per language) |
-| Auth | Custom HMAC-SHA256 JWT, HTTP-only cookies |
-| Hosting | Netlify · Render · Supabase |
-
----
-
-## Architecture
+## Architecture Overview
 
 ```
-React (Netlify)
-      │  HTTP + SSE
-      ▼
-Express.js (Render)
-      │
-      ├── groqService      →  GROQ Cloud (chat, scoring)
-      ├── ollamaService    →  Ollama (embeddings only)
-      ├── ragService       →  pgvector similarity search
-      ├── dockerService    →  Isolated container execution
-      └── documentParser  →  PDF · DOCX · URL extraction
-            │
-            ▼
-      PostgreSQL + pgvector (Supabase)
-```
-
-**Chat streaming** uses Server-Sent Events (SSE) — no WebSocket library, works over standard HTTP, auto-reconnects on disconnect.
-
-**RAG pipeline:**
-```
-Question → Embed (Ollama) → pgvector search (top 5 chunks) → GROQ prompt → Grounded answer
+┌─────────────────────────────────────────────────────────┐
+│                      Browser                            │
+│   React 18 + Zustand + Vite (port 5173 dev)             │
+│   ┌─────────┐ ┌──────────┐ ┌──────────┐ ┌───────────┐  │
+│   │  Pages  │ │  Hooks   │ │  Stores  │ │ api.js    │  │
+│   └────┬────┘ └────┬─────┘ └────┬─────┘ └─────┬─────┘  │
+│        └───────────┴────────────┴──────────────┘        │
+│                        │ HTTP + JWT Bearer               │
+└────────────────────────┼────────────────────────────────┘
+                         │ /api/v1/* (proxied in dev)
+┌────────────────────────┼────────────────────────────────┐
+│              Spring Boot 3.2 (port 8080)                │
+│                         │                               │
+│   ┌─────────────────────▼──────────────────────────┐    │
+│   │              Security Filter Chain              │    │
+│   │   JwtAuthenticationFilter → SecurityConfig     │    │
+│   └─────────────────────┬──────────────────────────┘    │
+│                         │                               │
+│   ┌──────────┐  ┌───────▼──────┐  ┌──────────────────┐ │
+│   │Controllers│→ │   Services   │→ │   Repositories   │ │
+│   └──────────┘  └───────┬──────┘  └────────┬─────────┘ │
+│                         │                  │            │
+│              ┌──────────▼──────────┐       │            │
+│              │  CompositeAiService │       │            │
+│              │  (Groq → Ollama)    │       │            │
+│              └──────────┬──────────┘       │            │
+└─────────────────────────┼──────────────────┼────────────┘
+                          │                  │
+              ┌───────────▼──────┐  ┌────────▼──────────┐
+              │  Groq API        │  │  PostgreSQL + pgv  │
+              │  Ollama (local)  │  │  (pgvector ext.)   │
+              └──────────────────┘  └───────────────────-┘
 ```
 
 ---
 
-## Topics
+## Application Flow
 
-| Topic | Topic | Topic |
-|---|---|---|
-| DSA | Java | System Design |
-| DevOps | SQL | DBMS |
-| JavaScript | Python | React |
-| Node.js | Networking | OS |
-
-Each topic has **Theory**, **Coding**, **Interview**, and **Roadmap** tabs. Questions are tagged by difficulty (Easy / Medium / Hard).
-
----
-
-## Code Playground
-
-Write and run code in the browser. Each run executes in a sandboxed Docker container — no shared state, no network access, destroyed after execution.
-
-**Supported languages:** Python · JavaScript · Java (8/11/17) · C++ · MySQL · PostgreSQL
-
-**Security per container:**
-- `--network none` — zero network access
-- `-m 256m` — memory cap (512MB for Java)
-- `--cpus 1` — single core
-- 30s execution timeout, destroyed immediately after
-
-> The playground requires Docker on the host. On Render's free tier, Docker is unavailable — the app detects this at startup and degrades gracefully. All other features continue normally.
-
----
-
-## Chat Modes
-
-| Mode | Use Case |
-|---|---|
-| `general` | Open-ended questions |
-| `code` | Debugging, code review, hints |
-| `interview` | Practice answers with AI coaching |
-| `eli5` | Simple plain-English explanations |
-| `rag` | Chat with your uploaded documents |
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 16+
-- PostgreSQL 13+ with pgvector extension
-- GROQ API key — [groq.com](https://groq.com)
-- Ollama installed locally (for document embeddings)
-- Docker Desktop (for playground execution)
-
-### Local Setup
-
-```bash
-# Clone
-git clone https://github.com/OmNaphade/interview-hub.git
-cd interview-hub
-
-# Backend
-cd server
-cp .env.example .env        # fill in DATABASE_URL and GROQ_API_KEY
-npm install
-npx prisma migrate deploy
-node prisma/seed.js         # loads 4,800+ questions — takes a few minutes
-npm run dev                 # :5000
-
-# Frontend (new terminal)
-cd client
-npm install
-npm run dev                 # :5173
+### Authentication Flow
+```
+User → LoginPage
+  → POST /api/v1/auth/login { email, password }
+  ← { token, refreshToken, user: { id, email, name, ... } }
+  → token saved to localStorage + authStore
+  → Navigate to /dashboard
+  → All subsequent requests: Authorization: Bearer <token>
 ```
 
-| Service | URL |
-|---|---|
-| Frontend | http://localhost:5173 |
-| Backend | http://localhost:5000 |
-| Ollama | http://localhost:11434 |
-
-See [SETUP.md](./SETUP.md) for a detailed walkthrough and [DEPLOYMENT.md](./DEPLOYMENT.md) for production deployment.
-
----
-
-## Backend Environment Variables
-
-Use `.env.example` as a template. Never commit real secrets.
-
-### Required in production
-
-| Variable | Description |
-|---|---|
-| DATABASE_URL | PostgreSQL connection string |
-| AUTH_SECRET | JWT signing secret (minimum 32 characters) |
-| CORS_ORIGINS | Allowed frontend origins (comma-separated) |
-
-### Recommended
-
-| Variable | Description |
-|---|---|
-| FRONTEND_URL | Canonical frontend URL for redirects |
-| ADMIN_EMAILS | Admin allowlist (comma-separated emails) |
-| ALLOW_PASSWORD_AUTH | Enable/disable email-password auth (`true`/`false`) |
-| ALLOW_PASSWORD_ADMIN_SIGNUP | Allow password-based admin signup (`false` in production) |
-| GROQ_API_KEY | GROQ API key |
-| GROQ_MODEL | GROQ model name (defaults to `llama-3.1-8b-instant`) |
-
-### Optional
-
-| Variable | Description |
-|---|---|
-| REDIS_URL | Shared rate-limit store for multi-instance deployments |
-| OLLAMA_BASE_URL | Ollama endpoint for embeddings |
-| OLLAMA_API_KEY | Optional Ollama auth key |
-| EMBED_MODEL | Ollama embedding model |
-| DATAFILES_PATH | Datafiles directory path |
-| CHUNK_SIZE | RAG chunk size |
-| CHUNK_OVERLAP | RAG chunk overlap |
-| TOP_K_CHUNKS | RAG retrieval top-k |
-| TRUST_PROXY | `true` behind Render/ingress proxies |
-| GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET / GITHUB_CALLBACK_URL | GitHub OAuth setup |
-| GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_CALLBACK_URL | Google OAuth setup |
-
-> Important: `CHAT_MODEL` is not used by current backend config. Use `GROQ_MODEL` for chat model selection.
-
----
-
-## Render Deployment Notes
-
-If deployment fails during `prisma migrate deploy` with an error like:
-
-`FATAL: (ENOTFOUND) tenant/user ... not found`
-
-it usually means the `DATABASE_URL` is incorrect for your Supabase tenant or credentials.
-
-Checklist:
-
-1. Copy the exact Prisma connection string from Supabase (same project and region).
-2. Ensure host and username/project-ref match the same project.
-3. URL-encode password special characters (`@`, `:`, `/`, `?`, `#`, `%`).
-4. Re-save `DATABASE_URL` in Render and redeploy.
-
----
-
-## Troubleshooting (Windows Git)
-
-If `git add -A` fails with:
-
-`error: invalid path 'nul'`
-
-then a Windows-reserved path was created in repo root. Remove it with:
-
-```powershell
-Set-Location "d:\PRACTICE\interview-hub"
-Remove-Item -LiteralPath "\\?\d:\PRACTICE\interview-hub\nul" -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath "\\?\d:\PRACTICE\interview-hub\nul\" -Recurse -Force -ErrorAction SilentlyContinue
-git add -A -- .
+### Chat Flow
+```
+ChatPage loads → GET /api/v1/chat/sessions  (load history)
+User types message → useChatSession.ensureSession()
+  → if no session: POST /api/v1/chat/sessions?topic=general
+User sends → POST /api/v1/chat/messages { sessionId, message, model }
+  → ChatService saves user message
+  → CompositeAiService.chat(message) [Groq first, Ollama fallback]
+  ← { role:"assistant", content:"AI reply", ... }
+  → Message rendered in ChatPage
 ```
 
-This repository includes `.gitattributes` to stabilize line endings and reduce CRLF/LF warnings.
+### Topic Study Flow
+```
+Sidebar → TopicPage (/topics/:topic)
+  → useTopicData(topic) fetches in parallel:
+      GET /api/v1/questions/category/:topic  (question list)
+      GET /api/v1/progress                   (completed steps)
+  → User reads TheoryCard / CodingCard questions
+  → "Mark done" → PUT /api/v1/progress/:topic/:stepName { status:"done" }
+  → Progress % updates in DashboardPage
+```
 
----
+### Interview Flow
+```
+InterviewPage → POST /api/v1/interviews/start?topic=dsa&difficulty=easy
+  ← InterviewSession { id, topic, status:"active" }
+  → Questions displayed, user answers
+  → PUT /api/v1/interviews/:sessionId/progress?questionsAttempted=10&correctAnswers=7
+  → POST /api/v1/interviews/:sessionId/complete
+  → TopicProgress updated (proficiency level computed)
+```
 
-## OAuth Setup (optional)
+### Document RAG Flow
+```
+AdminPage / DocumentsPage
+  → POST /api/v1/documents/upload (multipart/form-data)
+  → DocumentService: parse file → chunk text → embed via Ollama
+  → Chunks stored in DocumentChunk with embeddings
+  → RagService.generateAnswerFromDocuments(query, documentId)
+      → retrieve chunks → build context → AiService.chat(prompt)
+```
 
-**Google**
-1. Create OAuth 2.0 Client ID in [Google Cloud Console](https://console.cloud.google.com)
-2. Authorized redirect URI: `http://localhost:5000/api/auth/google/callback`
-3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`
-
-**GitHub**
-1. Create OAuth App in [GitHub Developer Settings](https://github.com/settings/developers)
-2. Callback URL: `http://localhost:5000/api/auth/github/callback`
-3. Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to `.env`
-
-Leave both blank to use email/password auth only.
+### Playground Flow
+```
+PlaygroundPage → Monaco editor (write code)
+  → POST /api/v1/playground/hint?topic=dsa&question=...
+  → POST /api/v1/playground/review?code=...&language=java
+  → POST /api/v1/playground/explain?topic=dsa&concept=...
+  ← AI-generated hint / review / explanation
+  Note: code execution is not available (no Docker runner)
+```
 
 ---
 
@@ -271,80 +134,544 @@ Leave both blank to use email/password auth only.
 
 ```
 interview-hub/
-├── assets/                 # Screenshots for README
-├── client/
-│   └── src/
-│       ├── components/     # chat/, interview/, ui/
-│       ├── pages/          # Dashboard, Topic, Chat, Playground, Admin
-│       ├── store/          # Zustand: auth, chat, ui
-│       ├── services/       # Axios API client
-│       └── App.jsx         # Router + protected routes
+├── client/                          # React frontend
+│   ├── src/
+│   │   ├── pages/                   # Route-level page components
+│   │   │   ├── LoginPage.jsx
+│   │   │   ├── DashboardPage.jsx
+│   │   │   ├── TopicPage.jsx
+│   │   │   ├── ChatPage.jsx
+│   │   │   ├── PlaygroundPage.jsx
+│   │   │   ├── ProfilePage.jsx
+│   │   │   └── AdminPage.jsx
+│   │   ├── components/
+│   │   │   ├── ui/                  # Navbar, Sidebar
+│   │   │   ├── chat/                # ChatSidebar, ChatInput, MessageBubble
+│   │   │   └── topics/              # TheoryCard, CodingCard
+│   │   ├── hooks/                   # Focused custom hooks
+│   │   │   ├── useChat.js
+│   │   │   ├── useBookmark.js
+│   │   │   ├── useProgress.js
+│   │   │   ├── useDocuments.js
+│   │   │   ├── useDashboardData.js
+│   │   │   ├── useTopicData.js
+│   │   │   ├── useChatSession.js
+│   │   │   └── useStatusPoller.js
+│   │   ├── store/                   # Zustand stores
+│   │   │   ├── authStore.js
+│   │   │   ├── chatStore.js
+│   │   │   └── uiStore.js
+│   │   ├── services/
+│   │   │   └── api.js               # Axios instance + all API calls
+│   │   ├── constants/
+│   │   │   ├── topics.js            # TOPICS array (single source)
+│   │   │   └── ui.js                # DIFFICULTY_COLORS
+│   │   ├── utils/
+│   │   │   ├── progress.js          # topicProgress()
+│   │   │   ├── groupByDate.js       # groupByDate()
+│   │   │   ├── clipboard.js         # copyToClipboard()
+│   │   │   └── parseMessageContent.jsx
+│   │   └── test/                    # Vitest test files
+│   ├── vite.config.js
+│   └── package.json
 │
-└── server/
-    ├── routes/             # auth, chat, questions, interview, documents, playground
-    ├── controllers/        # Request handler logic
-    ├── services/
-    │   ├── groqService.js      # GROQ streaming + scoring
-    │   ├── ollamaService.js    # Embeddings only
-    │   ├── ragService.js       # Vector search + prompt building
-    │   ├── dockerService.js    # Container execution (8 languages)
-    │   ├── authService.js      # JWT + password hashing
-    │   └── documentParser.js   # PDF/DOCX/URL extraction + chunking
-    ├── middleware/         # auth, errorHandler, streamHandler
-    └── prisma/             # schema, migrations, seed
+├── backend/                         # Spring Boot backend
+│   └── src/main/java/com/interviewhub/
+│       ├── controller/              # REST controllers
+│       ├── service/                 # Business logic
+│       │   ├── AiService.java       # Interface
+│       │   ├── CompositeAiService.java  # @Primary: Groq→Ollama
+│       │   ├── GroqService.java
+│       │   ├── OllamaService.java
+│       │   ├── AuthService.java
+│       │   ├── PasswordService.java
+│       │   ├── ChatService.java
+│       │   ├── AdminService.java
+│       │   ├── InterviewService.java
+│       │   ├── QuestionService.java
+│       │   ├── BookmarkService.java
+│       │   ├── DocumentService.java
+│       │   ├── RagService.java
+│       │   └── EmbeddingService.java
+│       ├── entity/                  # JPA entities
+│       ├── dto/                     # Request/response DTOs
+│       │   ├── request/
+│       │   └── response/
+│       ├── repository/              # Spring Data JPA repos
+│       ├── security/                # JWT + filters
+│       ├── config/                  # AppProperties, SecurityConfig, WebConfig
+│       ├── util/                    # SecurityUtil, UserMapper, PageResponseMapper
+│       └── exception/               # Custom exceptions + GlobalExceptionHandler
+│   └── src/test/java/com/interviewhub/
+│       ├── service/                 # 8 service unit tests
+│       ├── entity/                  # Entity logic tests
+│       ├── util/                    # Utility + JwtProvider tests
+│       └── controller/              # 8 @WebMvcTest controller tests
+│
+├── docker-compose.yml               # PostgreSQL (pgvector) container
+├── netlify.toml                     # Frontend deploy config
+└── README.md                        # This file
 ```
 
 ---
 
-## Design Decisions
+## Tech Stack
 
-**GROQ over Ollama for chat** — Faster cloud inference at 8B scale. Ollama is kept only for embeddings since GROQ doesn't offer an embeddings API.
-
-**Docker containers for code execution** — Every run is fully isolated with memory, CPU, and network restrictions. Database queries spin up a temporary container destroyed after the query completes.
-
-**Custom JWT over Passport.js** — No extra dependencies. HMAC-SHA256 signed tokens stored in HTTP-only cookies for XSS protection.
-
-**SSE over WebSocket** — One-way streaming doesn't need bidirectional sockets. Simpler, no library, auto-reconnects.
-
-**pgvector over a dedicated vector DB** — Similarity search runs directly in PostgreSQL. No Pinecone, no Weaviate, no extra infrastructure or cost.
-
-**Centralised error handling** — All errors flow through a single middleware. Stack traces hidden in production.
-
----
-
-## Roadmap
-
-- [x] 4,800+ question bank (12 topics)
-- [x] RAG ingestion pipeline (PDF, DOCX, URL)
-- [x] 5 specialised chat modes
-- [x] Docker code playground (8 languages)
-- [x] Monaco Editor with syntax highlighting
-- [x] SSE streaming responses
-- [x] Google + GitHub OAuth
-- [x] Mock interview with AI scoring
-- [x] Progress tracking + bookmarks
-- [x] Admin panel (user + question management)
-- [x] CI/CD via GitHub Actions
-- [ ] Question categorisation improvements (DSA · Java · System Design)
-- [ ] 24/7 stable playground environments
-- [ ] Timed mock interview mode
-- [ ] User progress dashboard with analytics
-
----
-
-## Deployment
-
-| Component | Provider |
+| Layer | Technology |
 |---|---|
-| Frontend | Netlify (auto-deploy on push) |
-| Backend | Render (Node web service — free tier) |
-| Database | Supabase (PostgreSQL + pgvector) |
-| AI Chat | GROQ (cloud API, no hosting needed) |
-
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for step-by-step instructions.
+| **Frontend** | React 18, Vite, Tailwind CSS, Zustand, Axios, React Router v6 |
+| **Backend** | Spring Boot 3.2, Java 17, Spring Security, Spring Data JPA |
+| **Auth** | JWT (JJWT 0.12.3), BCrypt (strength 12) |
+| **Database** | PostgreSQL 16 with pgvector extension |
+| **AI — Cloud** | Groq API (`llama-3.1-8b-instant`) |
+| **AI — Local** | Ollama (`llama2` model, `nomic-embed-text` for embeddings) |
+| **Document parsing** | Apache PDFBox, Apache POI (DOCX), CommonMark (MD) |
+| **Frontend tests** | Vitest, React Testing Library, jsdom |
+| **Backend tests** | JUnit 5, Mockito, Spring Security Test, MockMvc |
+| **Infra** | Docker Compose (Postgres), Netlify (frontend), self-hosted backend |
 
 ---
 
-## Author
+## Prerequisites
 
-**Om Naphade** · [LinkedIn](https://linkedin.com/in/omnaphade) · [Portfolio](https://om-naphade.netlify.app) · [GitHub](https://github.com/OmNaphade)
+- **Java 17+** (`java -version`)
+- **Maven 3.8+** (`mvn -version`)
+- **Node.js 18+** (`node -version`)
+- **Docker + Docker Compose** (for PostgreSQL)
+- **Ollama** (optional, for local AI) — [ollama.ai](https://ollama.ai)
+- A **Groq API key** (optional, for cloud AI) — [console.groq.com](https://console.groq.com)
+
+---
+
+## Local Setup
+
+### 1. Clone and navigate
+```bash
+git clone https://github.com/OmNaphade/interview-hub.git
+cd interview-hub
+```
+
+### 2. Start PostgreSQL
+```bash
+docker-compose up -d
+```
+This starts PostgreSQL on port **5433** (mapped from container 5432) with database `interviewdb`.
+
+### 3. Start Ollama (optional — for local AI)
+```bash
+ollama pull llama2
+ollama pull nomic-embed-text
+ollama serve
+```
+
+### 4. Configure backend environment
+Create `backend/.env` or export these environment variables (see [Environment Variables](#environment-variables)):
+```bash
+export DB_USER=om_2026
+export DB_PASSWORD=postgres
+export JWT_SECRET=your-minimum-32-character-secret-key-here
+export GROQ_API_KEY=gsk_...          # optional
+```
+
+### 5. Run the backend
+```bash
+cd backend
+mvn spring-boot:run
+# Starts on http://localhost:8080
+```
+
+### 6. Run the frontend
+```bash
+cd client
+npm install
+npm run dev
+# Starts on http://localhost:5173
+# API calls are proxied to http://localhost:8080
+```
+
+### 7. Open the app
+Visit **http://localhost:5173** — sign up for a new account.
+
+---
+
+## Environment Variables
+
+### Backend (`backend/src/main/resources/application.yml`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `DB_USER` | `postgres` | PostgreSQL username |
+| `DB_PASSWORD` | `postgres` | PostgreSQL password |
+| `JWT_SECRET` | *(required)* | HS512 signing key — **min 32 chars** |
+| `GROQ_API_KEY` | *(empty)* | Groq cloud API key |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama service URL |
+| `FILE_UPLOAD_PATH` | `./uploads` | Directory for uploaded documents |
+| `GITHUB_CLIENT_ID` | *(empty)* | GitHub OAuth app client ID |
+| `GITHUB_CLIENT_SECRET` | *(empty)* | GitHub OAuth app secret |
+| `GOOGLE_CLIENT_ID` | *(empty)* | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | *(empty)* | Google OAuth secret |
+
+> **Never commit real values for JWT_SECRET, API keys, or OAuth secrets.**
+
+### Docker Compose
+
+| Variable | Default |
+|---|---|
+| `POSTGRES_USER` | `om_2026` |
+| `POSTGRES_PASSWORD` | `postgres` |
+| `POSTGRES_DB` | `interviewdb` |
+| `POSTGRES_PORT` | `5433` |
+
+---
+
+## API Reference
+
+All endpoints are under **`/api/v1`**. Protected routes require `Authorization: Bearer <token>`.
+
+### Auth — `/api/v1/auth`
+
+| Method | Path | Auth | Body / Params | Response |
+|---|---|---|---|---|
+| `POST` | `/auth/signup` | ❌ | `{ email, password, name }` | `{ token, refreshToken, user }` |
+| `POST` | `/auth/login` | ❌ | `{ email, password }` | `{ token, refreshToken, user }` |
+| `POST` | `/auth/change-password` | ✅ | `{ currentPassword, newPassword }` | `200` |
+| `POST` | `/auth/forgot-password` | ❌ | `?email=` | `200` |
+| `POST` | `/auth/reset-password` | ❌ | `?token=&newPassword=` | `200` |
+
+### Users — `/api/v1/users`
+
+| Method | Path | Auth | Body | Response |
+|---|---|---|---|---|
+| `GET` | `/users/me` | ✅ | — | `UserResponse` |
+| `PUT` | `/users/me` | ✅ | `{ name, bio }` | `UserResponse` |
+| `GET` | `/users/:userId` | ✅ | — | `UserResponse` |
+
+### Chat — `/api/v1/chat`
+
+| Method | Path | Auth | Body / Params | Response |
+|---|---|---|---|---|
+| `POST` | `/chat/sessions` | ✅ | `?title=&topic=` | `ChatSession` |
+| `GET` | `/chat/sessions` | ✅ | — | `PageResponse<ChatSession>` |
+| `GET` | `/chat/sessions/:id` | ✅ | — | `ChatSession` |
+| `DELETE` | `/chat/sessions/:id` | ✅ | — | `200` |
+| `POST` | `/chat/messages` | ✅ | `{ sessionId, message, model }` | `ChatResponse` (AI reply) |
+| `GET` | `/chat/sessions/:id/messages` | ✅ | — | `List<ChatResponse>` |
+| `GET` | `/chat/sessions/:id/messages/paginated` | ✅ | Pageable | `PageResponse<ChatResponse>` |
+
+### Questions — `/api/v1/questions`
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| `GET` | `/questions/category/:category` | ❌ | Returns `PageResponse<Question>` |
+| `GET` | `/questions/category/:category/difficulty/:difficulty` | ❌ | Filtered |
+| `GET` | `/questions/my-questions` | ✅ | Current user's questions |
+| `GET` | `/questions/:id` | ❌ | Single question |
+| `PUT` | `/questions/:id` | ✅ | Update own question |
+| `DELETE` | `/questions/:id` | ✅ | Delete own question |
+
+### Interviews — `/api/v1/interviews`
+
+| Method | Path | Auth | Params / Body | Response |
+|---|---|---|---|---|
+| `POST` | `/interviews/start` | ✅ | `?topic=&difficulty=` | `InterviewSession` |
+| `GET` | `/interviews` | ✅ | Pageable | `PageResponse<InterviewSession>` |
+| `GET` | `/interviews/:id` | ✅ | — | `InterviewSession` |
+| `PUT` | `/interviews/:id/progress` | ✅ | `?questionsAttempted=&correctAnswers=` | `200` |
+| `POST` | `/interviews/:id/complete` | ✅ | — | `200` |
+
+### Progress — `/api/v1/progress`
+
+| Method | Path | Auth | Body | Response |
+|---|---|---|---|---|
+| `GET` | `/progress` | ✅ | — | `List<TopicProgress>` |
+| `PUT` | `/progress/:topic/:stepName` | ✅ | `{ status: "done"\|"pending" }` | `TopicProgress` |
+
+`TopicProgress` shape: `{ topic, completedSteps, questionsAttempted, questionsCorrect, proficiencyLevel }`  
+`completedSteps` is a comma-separated string: `"theory,coding,interview"`
+
+### Bookmarks — `/api/v1/bookmarks`
+
+| Method | Path | Auth | Params | Response |
+|---|---|---|---|---|
+| `GET` | `/bookmarks` | ✅ | Pageable | `PageResponse<Bookmark>` |
+| `POST` | `/bookmarks` | ✅ | `?questionId=` | `Bookmark` (201) |
+| `DELETE` | `/bookmarks` | ✅ | `?questionId=` | `200` |
+| `GET` | `/bookmarks/check` | ✅ | `?questionId=` | `true\|false` |
+
+### Documents — `/api/v1/documents`
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| `POST` | `/documents/upload` | ✅ | `multipart/form-data` with `file` field |
+| `GET` | `/documents` | ✅ | `PageResponse<Document>` |
+| `GET` | `/documents/:id` | ✅ | Single document |
+| `DELETE` | `/documents/:id` | ✅ | Deletes file from disk too |
+| `GET` | `/documents/:id/chunks` | ✅ | `PageResponse<DocumentChunk>` |
+
+Supported file types: **PDF, DOCX, TXT, MD**. Max size: **100 MB**.
+
+### Playground — `/api/v1/playground`
+
+| Method | Path | Auth | Params | Response |
+|---|---|---|---|---|
+| `POST` | `/playground/hint` | ✅ | `?topic=&question=` | `{ hint }` |
+| `POST` | `/playground/review` | ✅ | `?code=&language=` | `{ review }` |
+| `POST` | `/playground/explain` | ✅ | `?topic=&concept=` | `{ explanation }` |
+| `GET` | `/playground/status` | ✅ | — | `{ ai_available: bool }` |
+
+> Code **execution** is not available (no Docker runner). Only AI-powered analysis.
+
+### Admin — `/api/v1/admin` *(requires ROLE_ADMIN)*
+
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/admin/users` | `PageResponse<AdminUserResponse>` |
+| `GET` | `/admin/statistics` | `{ totalUsers, timestamp }` |
+| `DELETE` | `/admin/users/:userId` | `200` |
+
+`AdminUserResponse` deliberately excludes `passwordHash`.
+
+### Status — `/api/v1/status`
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| `GET` | `/status/health` | ❌ | `"Application is running"` |
+| `GET` | `/status/ready` | ❌ | `"Application is ready"` |
+
+### Paginated Response Shape
+
+```json
+{
+  "content": [...],
+  "pageNumber": 0,
+  "pageSize": 20,
+  "totalElements": 100,
+  "totalPages": 5,
+  "first": true,
+  "last": false
+}
+```
+
+---
+
+## Frontend Pages & Components
+
+| Page | Route | Description |
+|---|---|---|
+| `LoginPage` | `/login` | Signup / login / forgot-password |
+| `DashboardPage` | `/dashboard` | Topic grid with progress % per topic |
+| `TopicPage` | `/topics/:topic` | Questions (theory + coding), step completion |
+| `ChatPage` | `/chat` | Multi-session AI chat with mode selector |
+| `PlaygroundPage` | `/playground` | Monaco editor + AI hint/review panel |
+| `ProfilePage` | `/profile` | Edit name/bio, change password |
+| `AdminPage` | `/admin` | User list, stats (ADMIN only) |
+
+### Custom Hooks
+
+| Hook | Purpose |
+|---|---|
+| `useDashboardData` | Fetches topic stats + progress for dashboard |
+| `useTopicData(topic)` | Fetches questions, roadmap, progress for one topic |
+| `useChatSession` | Ensures a chat session exists before sending messages |
+| `useStatusPoller(ms)` | Polls `/status/health` on an interval |
+| `useBookmark` | Wraps bookmark add/remove API calls |
+| `useProgress` | Wraps progress update API calls |
+| `useDocuments` | Wraps document upload API calls |
+| `useChat` | Thin wrapper around chatStore |
+
+---
+
+## State Management
+
+Three Zustand stores:
+
+### `authStore`
+```js
+{ user, token }
+// Actions: setUser, clearUser, setToken, clearToken, logout
+// token is persisted to localStorage as 'auth_token'
+```
+
+### `chatStore`
+```js
+{ sessions, messages, activeSessionId, chatMode }
+// Actions: setSessions, setMessages, addMessage,
+//          appendAssistantMessage, updateLastMessage, finishStreamingMessage,
+//          setActiveSession, setChatMode
+```
+
+### `uiStore`
+```js
+{ darkMode, sidebarOpen, toasts }
+// Actions: toggleDarkMode, toggleSidebar, addToast, removeToast
+// DOM class toggling (dark mode) handled in App.jsx useEffect — NOT in the store
+```
+
+---
+
+## AI Services
+
+The backend uses the **Strategy + Composite** pattern for AI:
+
+```
+AiService (interface)
+  ├── GroqService    — implements AiService, calls Groq REST API
+  ├── OllamaService  — implements AiService, calls local Ollama
+  └── CompositeAiService (@Primary)
+        → tries Groq first
+        → falls back to Ollama if Groq throws
+        → throws if both fail
+```
+
+All services (`ChatService`, `PlaygroundController`, `RagService`) inject `AiService` — they never reference Groq or Ollama directly.
+
+### AI Methods
+
+| Method | Description |
+|---|---|
+| `chat(message)` | General conversational response |
+| `reviewCode(code, language)` | Code quality review |
+| `getHint(topic, question)` | Hint without revealing full answer |
+| `isAvailable()` | Health check |
+
+### Model Configuration (application.yml)
+
+```yaml
+app:
+  external:
+    ollama-model: llama2              # overridable via OLLAMA_MODEL env var
+    groq-model: llama-3.1-8b-instant  # overridable via GROQ_MODEL env var
+    ollama-url: http://localhost:11434
+```
+
+---
+
+## Security Model
+
+### JWT Authentication
+
+- Tokens signed with **HS512**, 24-hour expiry (refresh: 7 days)
+- Filter chain: `JwtAuthenticationFilter` → validates token → loads `UserDetails` via `loadUserById` → populates `SecurityContextHolder`
+- Frontend stores token in `localStorage` under key `auth_token`; attaches it as `Authorization: Bearer <token>` on every request
+
+### Password Security
+
+- Passwords hashed with **BCrypt strength 12** via Spring's `PasswordEncoder` bean
+- `PasswordUtils.java` removed — all callers inject the bean directly
+- Password reset uses time-limited tokens (24-hour expiry) with hashed token storage
+
+### Role-Based Access
+
+- Default role: `USER`
+- Admin access: `ROLE_ADMIN` — granted when `User.role = "ADMIN"` in DB
+- `@PreAuthorize("hasRole('ADMIN')")` on all `/admin/**` endpoints
+- Passwords and sensitive fields: `@JsonIgnore` on `passwordHash`; `AdminUserResponse` DTO used instead of raw entity
+
+### CORS
+
+Allowed origins configured in `AppProperties` (not hardcoded):
+- `http://localhost:3000`
+- `http://localhost:5173`
+
+---
+
+## Database Schema
+
+```
+users
+  id (UUID PK), email (unique), password_hash, name, bio,
+  profile_picture_url, role (default "USER"), created_at, updated_at
+
+chat_sessions
+  id, user_id (FK), title, topic, created_at, updated_at
+
+chat_messages
+  id, session_id (FK), role (user|assistant), content, model, created_at
+
+questions
+  id, user_id (FK), question_text, answer_text, category, difficulty, created_at
+
+interview_sessions
+  id, user_id (FK), topic, difficulty, status (active|completed),
+  total_questions, correct_answers, score, started_at, ended_at
+
+topic_progress
+  id, user_id (FK), topic, questions_attempted, questions_correct,
+  proficiency_level (beginner|intermediate|advanced),
+  completed_steps (CSV: "theory,coding,interview"), created_at, updated_at
+  UNIQUE(user_id, topic)
+
+bookmarks
+  id, user_id (FK), question_id, resource_type (default "question"), created_at
+
+documents
+  id, user_id (FK), filename, file_type, file_hash, file_path,
+  status (processing|completed|failed), chunk_count, ingested_at, created_at
+
+document_chunks
+  id, document_id (FK), chunk_text, source, chunk_index, embedding (bytea)
+
+password_reset_tokens
+  id, user_id (FK), token_hash, expires_at, used_at, created_at
+```
+
+### Proficiency Level Logic (computed in entity)
+
+```java
+score = (questionsCorrect / questionsAttempted) * 100
+score >= 80  → "advanced"
+score >= 50  → "intermediate"
+score <  50  → "beginner"
+```
+
+---
+
+## Testing
+
+### Backend — 88 tests
+
+```bash
+cd backend
+mvn test
+```
+
+| Category | Files | Tests |
+|---|---|---|
+| Service unit tests (Mockito) | `AuthService`, `ChatService`, `InterviewService`, `BookmarkService`, `QuestionService`, `PasswordService`, `AdminService`, `CompositeAiService` | ~50 |
+| Entity logic tests | `TopicProgress` | 10 |
+| Utility tests | `JwtProvider`, `PageResponseMapper`, `UserMapper` | 14 |
+| Controller slice tests (`@WebMvcTest`) | All 8 controllers | 24 |
+
+### Frontend — 58 tests
+
+```bash
+cd client
+npm test             # run once
+npm run test:watch   # watch mode
+npm run test:coverage
+```
+
+| Category | Files | Tests |
+|---|---|---|
+| Stores | `authStore`, `chatStore`, `uiStore` | 18 |
+| Utilities | `progress`, `groupByDate`, `clipboard` | 15 |
+| Hooks | `useStatusPoller`, `useChatSession`, `useBookmark` | 10 |
+| API contracts | `services/api` | 8 |
+| Constants | `topics`, `ui` | 7 |
+
+---
+
+## Design Principles
+
+This codebase follows **SOLID** and **Separation of Concerns**:
+
+| Principle | Implementation |
+|---|---|
+| **SRP** | `AuthService` (auth only) · `PasswordService` (password flows) · `AdminService` (admin ops) · Each hook has a single responsibility |
+| **OCP** | `AiService` interface — add a new AI provider without touching `ChatService` or `PlaygroundController` |
+| **LSP** | `GroqService` and `OllamaService` are interchangeable via `AiService` |
+| **ISP** | `AiService` is a focused interface (chat, reviewCode, getHint, isAvailable) |
+| **DIP** | Controllers and services depend on `AiService` interface, not concrete `GroqService`/`OllamaService` |
+| **Mappers** | `UserMapper`, `PageResponseMapper` — no duplicated mapping logic across services |
+| **DTOs** | Request DTOs with validation; response DTOs that never expose entity internals |
+| **Frontend** | Data fetching isolated in custom hooks; stores contain only state + actions; utilities are pure functions |
