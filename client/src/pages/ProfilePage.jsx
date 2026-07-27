@@ -11,33 +11,35 @@ const ProfilePage = () => {
   const [name, setName] = useState(user?.name || '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [profileMessage, setProfileMessage] = useState('')
+  const [profileError, setProfileError] = useState('')
+  const [passwordMessage, setPasswordMessage] = useState('')
+  const [passwordError, setPasswordError] = useState('')
 
   const saveProfile = async (event) => {
     event.preventDefault()
-    setMessage('')
-    setError('')
+    setProfileMessage('')
+    setProfileError('')
     try {
       const res = await authAPI.updateProfile({ name })
-      setUser(res.data.user)
-      setMessage('Profile updated')
+      setUser(res.data)
+      setProfileMessage('Profile updated')
     } catch (err) {
-      setError(err.response?.data?.error || 'Unable to update profile')
+      setProfileError(err.response?.data?.error || err.response?.data?.message || 'Unable to update profile')
     }
   }
 
   const savePassword = async (event) => {
     event.preventDefault()
-    setMessage('')
-    setError('')
+    setPasswordMessage('')
+    setPasswordError('')
     try {
       await authAPI.changePassword({ currentPassword, newPassword })
       setCurrentPassword('')
       setNewPassword('')
-      setMessage('Password changed')
+      setPasswordMessage('Password changed')
     } catch (err) {
-      setError(err.response?.data?.error || 'Unable to change password')
+      setPasswordError(err.response?.data?.error || err.response?.data?.message || 'Unable to change password')
     }
   }
 
@@ -49,11 +51,6 @@ const ProfilePage = () => {
         <main className={`flex-1 ${sidebarOpen ? 'ml-64' : 'ml-20'} overflow-y-auto`}>
           <div className="mx-auto max-w-3xl p-8">
             <h1 className="mb-6 text-3xl font-bold">Profile</h1>
-            {(message || error) && (
-              <p className={`mb-4 rounded px-3 py-2 text-sm ${error ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}>
-                {error || message}
-              </p>
-            )}
             <form onSubmit={saveProfile} className={`mb-6 rounded border p-5 ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
               <h2 className="mb-4 text-xl font-semibold">Account</h2>
               <label className="mb-4 block">
@@ -65,6 +62,11 @@ const ProfilePage = () => {
                 <input value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded border border-gray-700 bg-transparent px-3 py-2 outline-none focus:border-blue-500" />
               </label>
               <button className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">Save Profile</button>
+              {(profileMessage || profileError) && (
+                <p className={`mt-3 rounded px-3 py-2 text-sm ${profileError ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}>
+                  {profileError || profileMessage}
+                </p>
+              )}
             </form>
 
             <form onSubmit={savePassword} className={`rounded border p-5 ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
@@ -78,6 +80,11 @@ const ProfilePage = () => {
                 <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} className="w-full rounded border border-gray-700 bg-transparent px-3 py-2 outline-none focus:border-blue-500" required />
               </label>
               <button className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">Change Password</button>
+              {(passwordMessage || passwordError) && (
+                <p className={`mt-3 rounded px-3 py-2 text-sm ${passwordError ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}>
+                  {passwordError || passwordMessage}
+                </p>
+              )}
             </form>
           </div>
         </main>

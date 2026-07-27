@@ -1,30 +1,16 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { useUIStore } from '../../store/uiStore'
 import { useAuthStore } from '../../store/authStore'
-import { authAPI, statusAPI } from '../../services/api'
+import { authAPI } from '../../services/api'
 import { useNavigate } from 'react-router-dom'
 import { LogIn, LogOut, Menu, Moon, Sun, User } from 'lucide-react'
+import { useStatusPoller } from '../../hooks/useStatusPoller'
 
 const Navbar = () => {
   const { darkMode, toggleDarkMode, toggleSidebar } = useUIStore()
   const { user, clearUser } = useAuthStore()
   const navigate = useNavigate()
-  const [status, setStatus] = useState({ groq: 'checking', database: 'checking' })
-
-  useEffect(() => {
-    const checkStatus = async () => {
-      try {
-        const res = await statusAPI.ping()
-        setStatus(res.data)
-      } catch (error) {
-        setStatus({ groq: 'offline', database: 'offline' })
-      }
-    }
-
-    checkStatus()
-    const interval = setInterval(checkStatus, 30000) // Check every 30 seconds
-    return () => clearInterval(interval)
-  }, [])
+  const status = useStatusPoller(30000)
 
   const logout = async () => {
     try {
@@ -49,7 +35,6 @@ const Navbar = () => {
         </div>
 
         <div className="flex items-center gap-6">
-          {/* Status Indicators */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1">
               <div className={`w-3 h-3 rounded-full ${
@@ -65,7 +50,6 @@ const Navbar = () => {
             </div>
           </div>
 
-          {/* Dark Mode Toggle */}
           <button
             onClick={toggleDarkMode}
             className="p-2 rounded hover:bg-gray-700"

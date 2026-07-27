@@ -64,12 +64,18 @@ function App() {
   }, [darkMode])
 
   React.useEffect(() => {
+    const token = localStorage.getItem('auth_token')
+    if (!token) {
+      clearUser()
+      return
+    }
+
     let mounted = true
 
     authAPI
       .me()
       .then((res) => {
-        if (mounted) setUser(res.data.user)
+        if (mounted) setUser(res.data)
       })
       .catch(() => {
         if (mounted) clearUser()

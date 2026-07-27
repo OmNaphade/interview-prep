@@ -1,182 +1,224 @@
 import axios from 'axios'
 
-const API_BASE_URL = '/api'
+const API_BASE_URL = '/api/v1'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 })
 
+// Attach JWT token from localStorage to every request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('auth_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+// On 401, clear stale token
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('auth_token')
+    }
+    return Promise.reject(error)
+  }
+)
+
+// ─── AUTH ENDPOINTS ───────────────────────────────────
+
 export const authAPI = {
-  config: () => api.get('/auth/config'),
+  // Java backend doesn't expose a config endpoint — return sensible defaults
+  config: () => Promise.resolve({ data: { passwordAuth: true, github: false, google: false } }),
+
   signup: (data) => api.post('/auth/signup', data),
   login: (data) => api.post('/auth/login', data),
-  logout: () => api.post('/auth/logout'),
-  me: () => api.get('/auth/me'),
-  updateProfile: (data) => api.put('/auth/me', data),
-  changePassword: (data) => api.put('/auth/password', data),
-  forgotPassword: (data) => api.post('/auth/password/forgot', data),
-  resetPassword: (data) => api.post('/auth/password/reset', data),
+
+  // JWT is stateless — logout only clears the local token
+  logout: () => {
+    localStorage.removeItem('auth_token')
+    return Promise.resolve({ data: {} })
+  },
+
+  me: () => api.get('/users/me'),
+  updateProfile: (data) => api.put('/users/me', data),
+  changePassword: (data) => api.post('/auth/change-password', data),
+  forgotPassword: ({ email }) =>
+    api.post('/auth/forgot-password', null, { params: { email } }),
+  resetPassword: ({ token, newPassword }) =>
+    api.post('/auth/reset-password', null, { params: { token, newPassword } }),
 }
 
 // ─── CHAT ENDPOINTS ───────────────────────────────────
 
 export const chatAPI = {
   getSessions: () => api.get('/chat/sessions'),
-  
+
+  // Java keeps messages at a separate endpoint
   getSessionMessages: (sessionId) =>
-    api.get(`/chat/sessions/${sessionId}`),
-  
-  createSession: (data) => api.post('/chat/sessions', data),
-  
-  deleteSession: (sessionId) =>
-    api.delete(`/chat/sessions/${sessionId}`),
-  
-  getHint: (data) => api.post('/chat/hint', data),
-  
-  getCodeReview: (data) => api.post('/chat/review', data),
+    api.get(`/chat/sessions/${sessionId}/messages`),
+
+  // Java uses query params, not a JSON body
+  createSession: (data) =>
+    api.post('/chat/sessions', null, {
+      params: { title: data?.title, topic: data?.mode },
+    }),
+
+  deleteSession: (sessionId) => api.delete(`/chat/sessions/${sessionId}`),
+
+  // These moved to /playground in the Java backend
+  getHint: (data) =>
+    api.post('/playground/hint', null, {
+      params: { topic: data.topic, question: data.question },
+    }),
+  getCodeReview: (data) =>
+    api.post('/playground/review', null, {
+      params: { code: data.code, language: data.language || 'javascript' },
+    }),
+
+  // Non-streaming message send (Java has no SSE endpoint)
+  sendMessage: (data) => api.post('/chat/messages', data),
 }
 
 // ─── QUESTIONS ENDPOINTS ──────────────────────────────
 
 export const questionsAPI = {
-  getQuestionsByTopic: (topic, params = {}) =>
-    api.get(`/questions/${topic}`, { params }),
-  
-  getQuestion: (topic, questionId) =>
-    api.get(`/questions/${topic}/${questionId}`),
+  // Java: GET /questions/category/:category  (returns paginated)
+  getQuestionsByTopic: (topic) => api.get(`/questions/category/${topic}`),
 
-  getRoadmap: (topic) => api.get(`/questions/${topic}/roadmap`),
+  // Java: GET /questions/:questionId  (topic param is not needed)
+  getQuestion: (_topic, questionId) => api.get(`/questions/${questionId}`),
+
+  // Roadmap is not implemented in the Java backend
+  getRoadmap: (_topic) => Promise.resolve({ data: [] }),
 }
 
 // ─── INTERVIEW ENDPOINTS ──────────────────────────────
 
 export const interviewAPI = {
-  startInterview: (data) => api.post('/interview/start', data),
-  
-  submitAnswer: (data) => api.post('/interview/answer', data),
-  
-  getInterviewSummary: (sessionId) =>
-    api.get(`/interview/summary/${sessionId}`),
+  startInterview: ({ topic, difficulty } = {}) =>
+    api.post('/interviews/start', null, {
+      params: { topic, difficulty: difficulty || 'easy' },
+    }),
+
+  submitAnswer: ({ sessionId, questionsAttempted, correctAnswers } = {}) =>
+    api.put(`/interviews/${sessionId}/progress`, null, {
+      params: { questionsAttempted, correctAnswers },
+    }),
+
+  getInterviewSummary: (sessionId) => api.get(`/interviews/${sessionId}`),
 }
 
 // ─── DOCUMENTS ENDPOINTS ──────────────────────────────
 
 export const documentsAPI = {
-  ingestDocument: (data) => api.post('/documents/ingest', data),
-  
+  // Java expects multipart/form-data with a "file" field
+  ingestDocument: (formData) =>
+    api.post('/documents/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
   getDocuments: () => api.get('/documents'),
-  
-  getChunks: (documentId, params = {}) =>
-    api.get(`/documents/${documentId}/chunks`, { params }),
-  
-  deleteDocument: (documentId) =>
-    api.delete(`/documents/${documentId}`),
-  
-  generateQuestions: (data) =>
-    api.post('/documents/generate-questions', data),
-  
-  searchDocuments: (data) => api.post('/documents/search', data),
+
+  getChunks: (documentId) => api.get(`/documents/${documentId}/chunks`),
+
+  deleteDocument: (documentId) => api.delete(`/documents/${documentId}`),
+
+  // Not implemented in the Java backend
+  generateQuestions: () => Promise.resolve({ data: [] }),
+  searchDocuments: () => Promise.resolve({ data: [] }),
 }
 
 // ─── PROGRESS ENDPOINTS ───────────────────────────────
 
 export const progressAPI = {
   getAllProgress: () => api.get('/progress'),
-  
+
   updateProgress: (topic, stepName, data) =>
     api.put(`/progress/${topic}/${stepName}`, data),
-  
-  getBookmarks: () => api.get('/progress/bookmarks'),
-  
-  addBookmark: (data) => api.post('/progress/bookmarks', data),
-  
-  removeBookmark: (bookmarkId) =>
-    api.delete(`/progress/bookmarks/${bookmarkId}`),
+
+  // Bookmarks live under /bookmarks in Java
+  getBookmarks: () => api.get('/bookmarks'),
+  addBookmark: ({ questionId }) =>
+    api.post('/bookmarks', null, { params: { questionId } }),
+  removeBookmark: (questionId) =>
+    api.delete('/bookmarks', { params: { questionId } }),
 }
 
 // ─── STATUS ENDPOINTS ─────────────────────────────────
 
 export const statusAPI = {
-  ping: () => api.get('/status'),
+  // Java: GET /status/health  — normalise response for the Navbar indicator
+  ping: () =>
+    api
+      .get('/status/health')
+      .then((res) => ({
+        ...res,
+        data: {
+          groq: typeof res.data === 'string' && res.data.includes('running') ? 'running' : 'offline',
+          database: typeof res.data === 'string' && res.data.includes('running') ? 'connected' : 'offline',
+        },
+      }))
+      .catch(() => ({ data: { groq: 'offline', database: 'offline' } })),
 }
+
+// ─── ADMIN ENDPOINTS ──────────────────────────────────
 
 export const adminAPI = {
-  dashboard: () => api.get('/admin/dashboard'),
-  monitoring: (params = {}) => api.get('/admin/monitoring', { params }),
-  getUsers: () => api.get('/admin/users'),
+  // Map Java /admin/statistics to the shape the AdminPage expects
+  dashboard: () =>
+    api.get('/admin/statistics').then((res) => ({
+      ...res,
+      data: {
+        stats: {
+          totalUsers: res.data.totalUsers ?? 0,
+          activeUsers: 0,
+          totalSessions: 0,
+          totalMessages: 0,
+          totalQuestions: 0,
+          totalRoadmapItems: 0,
+        },
+      },
+    })),
+
+  // Monitoring metrics are not implemented in the Java backend
+  monitoring: () => Promise.resolve({ data: null }),
+
+  getUsers: () =>
+    api.get('/admin/users').then((res) => ({
+      ...res,
+      data: Array.isArray(res.data) ? res.data : res.data?.content ?? [],
+    })),
+
   deleteUser: (userId) => api.delete(`/admin/users/${userId}`),
-  getProgress: (params = {}) => api.get('/admin/progress', { params }),
-  deleteProgress: (progressId) => api.delete(`/admin/progress/${progressId}`),
-  clearUserProgress: (userId) => api.delete(`/admin/users/${userId}/progress`),
-  getQuestions: (params = {}) => api.get('/admin/questions', { params }),
-  createQuestion: (data) => api.post('/admin/questions', data),
-  updateQuestion: (questionId, data) => api.put(`/admin/questions/${questionId}`, data),
-  deleteQuestion: (questionId) => api.delete(`/admin/questions/${questionId}`),
-  getRoadmap: (params = {}) => api.get('/admin/roadmap', { params }),
-  createRoadmapItem: (data) => api.post('/admin/roadmap', data),
-  updateRoadmapItem: (itemId, data) => api.put(`/admin/roadmap/${itemId}`, data),
-  deleteRoadmapItem: (itemId) => api.delete(`/admin/roadmap/${itemId}`),
+
+  // These Java admin endpoints are not implemented — return empty results
+  getProgress: () => Promise.resolve({ data: [] }),
+  deleteProgress: () => Promise.resolve({ data: {} }),
+  clearUserProgress: () => Promise.resolve({ data: {} }),
+  getQuestions: () => Promise.resolve({ data: [] }),
+  createQuestion: () => Promise.resolve({ data: {} }),
+  updateQuestion: () => Promise.resolve({ data: {} }),
+  deleteQuestion: () => Promise.resolve({ data: {} }),
+  getRoadmap: () => Promise.resolve({ data: [] }),
+  createRoadmapItem: () => Promise.resolve({ data: {} }),
+  updateRoadmapItem: () => Promise.resolve({ data: {} }),
+  deleteRoadmapItem: () => Promise.resolve({ data: {} }),
 }
 
-// ─── STREAMING (SSE) ──────────────────────────────────
+// ─── PLAYGROUND ENDPOINTS ────────────────────────────
 
-export const streamChat = async ({
-  sessionId,
-  message,
-  mode,
-  onToken,
-  onDone,
-  onError,
-  signal,
-}) => {
-  const response = await fetch('/api/chat/stream', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ sessionId, message, mode }),
-    signal,
-  })
-
-  if (!response.ok || !response.body) {
-    const payload = await response.text()
-    throw new Error(payload || 'Failed to start chat stream')
-  }
-
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const events = buffer.split('\n\n')
-    buffer = events.pop() || ''
-
-    for (const event of events) {
-      const line = event
-        .split('\n')
-        .find((item) => item.startsWith('data: '))
-
-      if (!line) continue
-
-      try {
-        const data = JSON.parse(line.slice(6))
-        if (data.token && onToken) onToken(data.token)
-        if (data.error && onError) onError(data.error)
-        if (data.done && onDone) onDone()
-      } catch {
-        // Ignore malformed chunks.
-      }
-    }
-  }
+export const playgroundAPI = {
+  // Java backend does not expose a language list or Docker code runner
+  getLanguages: () => Promise.resolve({ data: [] }),
+  runCode: () =>
+    Promise.reject(
+      new Error('Code execution is not available. The Java backend does not include a Docker runner.')
+    ),
 }
 
 export default api

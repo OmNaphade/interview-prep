@@ -7,32 +7,31 @@ export const useChatStore = create(
       sessions: [],
       activeSessionId: null,
       messages: [],
-      chatMode: 'general', // general, code, interview, eli5, rag
+      chatMode: 'general',
       isLoading: false,
       error: null,
 
-      setActiveSesseion: (sessionId) => set({ activeSessionId: sessionId }),
+      setActiveSession: (sessionId) => set({ activeSessionId: sessionId }),
       setChatMode: (mode) => set({ chatMode: mode }),
       setMessages: (messages) => set({ messages }),
       addMessage: (message) =>
         set((state) => ({ messages: [...state.messages, message] })),
-      updateStreamingMessage: (content) =>
+
+      appendAssistantMessage: (content) =>
+        set((state) => ({
+          messages: [...state.messages, { role: 'assistant', content, streaming: true }],
+        })),
+
+      updateLastMessage: (content) =>
         set((state) => {
           const messages = [...state.messages]
           const lastIndex = messages.length - 1
-
-          if (
-            lastIndex >= 0 &&
-            messages[lastIndex].role === 'assistant' &&
-            messages[lastIndex].streaming
-          ) {
+          if (lastIndex >= 0 && messages[lastIndex].streaming) {
             messages[lastIndex] = { ...messages[lastIndex], content }
-          } else {
-            messages.push({ role: 'assistant', content, streaming: true })
           }
-
           return { messages }
         }),
+
       finishStreamingMessage: () =>
         set((state) => ({
           messages: state.messages.map((message, index) =>

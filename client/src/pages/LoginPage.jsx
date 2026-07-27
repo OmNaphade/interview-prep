@@ -9,7 +9,7 @@ const LoginPage = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { darkMode } = useUIStore()
-  const { user, setUser } = useAuthStore()
+  const { user, setUser, setToken } = useAuthStore()
   const [mode, setMode] = useState('login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -57,6 +57,8 @@ const LoginPage = () => {
           ? await authAPI.signup(payload)
           : await authAPI.login(payload)
 
+      // Java backend returns { token, user }
+      if (res.data.token) setToken(res.data.token)
       setUser(res.data.user)
       navigate(returnTo, { replace: true })
     } catch (err) {
@@ -114,6 +116,7 @@ const LoginPage = () => {
             darkMode ? 'border-gray-800 bg-gray-900' : 'border-gray-200 bg-white'
           }`}
         >
+        
           {authConfig.passwordAuth && (
             <form onSubmit={resetMode ? submitReset : submit}>
               {!resetMode && <div className="mb-6 grid grid-cols-2 rounded border border-gray-700 p-1">
@@ -196,7 +199,11 @@ const LoginPage = () => {
                 disabled={loading}
                 className="w-full rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                {loading ? 'Please wait...' : resetMode ? (resetToken ? 'Reset Password' : 'Send Reset Link') : mode === 'signup' ? 'Create Account' : 'Login'}
+                {(() => {
+                  if (loading) return 'Please wait...'
+                  if (resetMode) return resetToken ? 'Reset Password' : 'Send Reset Link'
+                  return mode === 'signup' ? 'Create Account' : 'Login'
+                })()}
               </button>
               <button
                 type="button"

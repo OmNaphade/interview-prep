@@ -8,23 +8,16 @@ export const useUIStore = create(
       sidebarOpen: true,
       toasts: [],
 
-      toggleDarkMode: () =>
-        set((state) => {
-          const newMode = !state.darkMode
-          if (newMode) {
-            document.documentElement.classList.add('dark')
-          } else {
-            document.documentElement.classList.remove('dark')
-          }
-          return { darkMode: newMode }
-        }),
+      toggleDarkMode: () => set((state) => ({ darkMode: !state.darkMode })),
 
       toggleSidebar: () =>
         set((state) => ({ sidebarOpen: !state.sidebarOpen })),
 
       addToast: (toast) =>
         set((state) => {
-          const id = Math.random().toString(36)
+          const randomValues = new Uint8Array(16)
+          crypto.getRandomValues(randomValues)
+          const id = Array.from(randomValues, b => b.toString(16).padStart(2, '0')).join('')
           return {
             toasts: [...state.toasts, { id, ...toast }],
           }

@@ -5,13 +5,13 @@ import { useAuthStore } from '../../store/authStore'
 import {
   MessageSquare,
   BookOpen,
-  Code2,
   Shield,
   User,
   ChevronRight,
   ChevronDown,
   Play,
 } from 'lucide-react'
+import { TOPICS } from '../../constants/topics'
 
 const Sidebar = () => {
   const { darkMode, sidebarOpen } = useUIStore()
@@ -19,23 +19,10 @@ const Sidebar = () => {
   const navigate = useNavigate()
   const [openGroup, setOpenGroup] = useState('topics')
 
-  const topicItems = [
-    'dsa',
-    'python',
-    'javascript',
-    'java',
-    'system_design',
-    'dbms',
-    'os',
-    'networking',
-    'react',
-    'nodejs',
-    'sql',
-    'devops',
-  ]
+  const topicItems = TOPICS
 
   const topicChildren = topicItems.map((topic) => ({
-    label: topic.replace(/_/g, ' ').toUpperCase(),
+    label: topic.replaceAll('_', ' ').toUpperCase(),
     path: `/topics/${topic}`,
   }))
 
@@ -84,11 +71,12 @@ const Sidebar = () => {
                 {sidebarOpen && (
                   <>
                     <span className="flex-1 text-left">{item.label}</span>
-                    {item.children ? (
-                      isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />
-                    ) : (
-                      <ChevronRight size={16} />
-                    )}
+                    {(() => {
+                      if (item.children) {
+                        return isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />
+                      }
+                      return <ChevronRight size={16} />
+                    })()}
                   </>
                 )}
               </button>

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect } from 'react'
 import Editor from '@monaco-editor/react'
 import { useUIStore } from '../store/uiStore'
 import Navbar from '../components/ui/Navbar'
 import Sidebar from '../components/ui/Sidebar'
 import { Play, RotateCcw, Copy, Check, Terminal, Loader2 } from 'lucide-react'
+import { playgroundAPI } from '../services/api'
 
-const LANGUAGES = [
+const FALLBACK_LANGUAGES = [
   { id: 'cpp', label: 'C++', ext: 'cpp', monaco: 'cpp' },
   { id: 'java8', label: 'Java 8', ext: 'java', monaco: 'java' },
   { id: 'java11', label: 'Java 11', ext: 'java', monaco: 'java' },
@@ -29,52 +30,33 @@ const DEFAULT_CODE = {
 
 const PlaygroundPage = () => {
   const { darkMode, sidebarOpen } = useUIStore()
+  const [languages, setLanguages] = useState(FALLBACK_LANGUAGES)
   const [language, setLanguage] = useState('python')
   const [code, setCode] = useState(DEFAULT_CODE.python)
   const [output, setOutput] = useState('')
-  const [running, setRunning] = useState(false)
   const [copied, setCopied] = useState(false)
   const [editorReady, setEditorReady] = useState(false)
+
+  useEffect(() => {
+    playgroundAPI.getLanguages()
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setLanguages(res.data)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     setCode(DEFAULT_CODE[language] || '')
     setOutput('')
   }, [language])
 
-  const handleRun = useCallback(async () => {
-    setRunning(true)
-    setOutput('Running...\n')
-
-    try {
-      const res = await fetch('/api/playground/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language, code }),
-      })
-
-      // Check content type first — the proxy may return HTML if backend is down
-      const contentType = res.headers.get('content-type') || ''
-      if (!contentType.includes('application/json')) {
-        const text = await res.text()
-        setOutput(`Server error (${res.status}):\nThe backend may be offline or unavailable.\n\nResponse: ${text.slice(0, 300)}`)
-        return
-      }
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        setOutput(`Error (${res.status}):\n${data.error || 'Unknown server error'}`)
-      } else if (data.error) {
-        setOutput(`Error:\n${data.output || data.error}`)
-      } else {
-        setOutput(data.output || 'No output')
-      }
-    } catch (err) {
-      setOutput(`Connection error:\n${err.message}`)
-    } finally {
-      setRunning(false)
-    }
-  }, [language, code])
+  const handleRun = () => {
+    setOutput(
+      'Code execution is not available.\n\nThe Java Spring Boot backend does not include a Docker-based code runner.\nThis feature requires the Node.js backend.'
+    )
+  }
 
   const handleCopy = () => {
     navigator.clipboard.writeText(code)
@@ -91,7 +73,7 @@ const PlaygroundPage = () => {
     setEditorReady(true)
   }
 
-  const currentLang = LANGUAGES.find((l) => l.id === language) || LANGUAGES[0]
+  const currentLang = languages.find((l) => l.id === language) || languages[0]
 
   return (
     <div className={`h-screen flex flex-col ${darkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}>
@@ -99,7 +81,6 @@ const PlaygroundPage = () => {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <main className={`flex-1 ${sidebarOpen ? 'ml-64' : 'ml-20'} flex flex-col overflow-hidden`}>
-          {/* Toolbar */}
           <div className={`flex items-center justify-between border-b px-6 py-3 ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
             <div className="flex items-center gap-4">
               <h1 className="text-xl font-bold">Code Playground</h1>
@@ -112,7 +93,7 @@ const PlaygroundPage = () => {
                     : 'border-gray-300 bg-white text-gray-900'
                 }`}
               >
-                {LANGUAGES.map((lang) => (
+                {languages.map((lang) => (
                   <option key={lang.id} value={lang.id}>
                     {lang.label}
                   </option>
@@ -141,18 +122,15 @@ const PlaygroundPage = () => {
               </button>
               <button
                 onClick={handleRun}
-                disabled={running}
-                className="flex items-center gap-2 rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60"
+                className="flex items-center gap-2 rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700"
               >
-                {running ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                {running ? 'Running...' : 'Run'}
+                <Play size={16} />
+                Run
               </button>
             </div>
           </div>
 
-          {/* Editor + Output */}
           <div className="flex flex-1 overflow-hidden">
-            {/* Code Editor */}
             <div className={`flex flex-col border-r ${darkMode ? 'border-gray-700' : 'border-gray-200'} flex-1`}>
               <div className={`flex items-center justify-between px-4 py-2 text-xs font-semibold uppercase ${darkMode ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-600'}`}>
                 <span>{currentLang.label} ({currentLang.ext})</span>
@@ -179,12 +157,10 @@ const PlaygroundPage = () => {
               </div>
             </div>
 
-            {/* Output Panel */}
             <div className="flex w-1/2 flex-col">
               <div className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold uppercase ${darkMode ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-600'}`}>
                 <Terminal size={14} />
                 Output
-                {running && <Loader2 size={12} className="animate-spin ml-auto" />}
               </div>
               <pre
                 className={`flex-1 overflow-auto p-4 font-mono text-sm leading-relaxed ${

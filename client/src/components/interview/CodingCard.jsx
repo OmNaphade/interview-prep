@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Code2, Clock, Copy, Check, ChevronDown, ChevronUp, Lightbulb } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { copyToClipboard } from '../../utils/clipboard'
 
 const DIFFICULTY_COLORS = {
   easy: 'bg-green-600',
@@ -14,20 +15,21 @@ const CodingCard = ({ question }) => {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = (text) => {
-    navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    copyToClipboard(
+      text,
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1500) },
+      () => {}
+    )
   }
 
   const difficulty = (question.difficulty || 'medium').toLowerCase()
-  const difficultyColor = DIFFICULTY_COLORS[difficulty] || DIFFICULTY_COLORS.medium;
+  const difficultyColor = DIFFICULTY_COLORS[difficulty] || DIFFICULTY_COLORS.medium
   const hasCode = question.starterCode || question.code
 
   return (
     <div className={`rounded-lg border transition-all ${
       darkMode ? 'border-gray-700 bg-gray-800 hover:border-gray-600' : 'border-gray-200 bg-white hover:border-gray-300'
     }`}>
-      {/* Header */}
       <button
         onClick={() => setExpanded(!expanded)}
         className="flex w-full items-start gap-4 p-5 text-left"
@@ -40,8 +42,8 @@ const CodingCard = ({ question }) => {
             <span className={`rounded px-2 py-0.5 text-xs font-medium text-white ${difficultyColor}`}>
               {question.difficulty || 'Medium'}
             </span>
-            {question.tags && question.tags.map((tag, i) => (
-              <span key={i} className={`rounded px-2 py-0.5 text-xs ${
+            {question.tags && question.tags.map((tag) => (
+              <span key={tag} className={`rounded px-2 py-0.5 text-xs ${
                 darkMode ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'
               }`}>
                 {tag}
@@ -67,14 +69,12 @@ const CodingCard = ({ question }) => {
         </div>
       </button>
 
-      {/* Expanded Content */}
       {expanded && (
         <div className={`border-t px-5 py-4 space-y-4 ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
-          {/* Complexity */}
           {question.complexity && question.complexity.length > 0 && (
             <div className="flex gap-4">
-              {question.complexity.map((item, i) => (
-                <div key={i} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
+              {question.complexity.map((item) => (
+                <div key={item.label} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
                   darkMode ? 'bg-gray-700/50' : 'bg-gray-50'
                 }`}>
                   <Clock size={14} className="text-gray-400" />
@@ -85,7 +85,6 @@ const CodingCard = ({ question }) => {
             </div>
           )}
 
-          {/* Approach */}
           {question.approach && (
             <div>
               <div className="mb-2 flex items-center gap-2 text-sm font-medium">
@@ -98,7 +97,6 @@ const CodingCard = ({ question }) => {
             </div>
           )}
 
-          {/* Answer text */}
           {question.answerText && (
             <div>
               <p className={`text-sm leading-relaxed ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
@@ -107,7 +105,6 @@ const CodingCard = ({ question }) => {
             </div>
           )}
 
-          {/* Code */}
           {hasCode && (
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -133,14 +130,12 @@ const CodingCard = ({ question }) => {
             </div>
           )}
 
-          {/* SQL Note */}
           {question.sqlNote && (
             <p className={`text-sm italic ${darkMode ? 'text-yellow-400' : 'text-yellow-700'}`}>
               {question.sqlNote}
             </p>
           )}
 
-          {/* Note/Tip/Warn */}
           {question.note && (
             <div className={`rounded-lg border-l-4 border-blue-500 px-4 py-3 text-sm ${
               darkMode ? 'bg-blue-900/10' : 'bg-blue-50'

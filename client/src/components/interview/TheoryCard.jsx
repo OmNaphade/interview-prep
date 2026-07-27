@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { BookOpen, Copy, Check, ChevronDown, ChevronUp, AlertTriangle, Info, Lightbulb, Table } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { copyToClipboard } from '../../utils/clipboard'
+import DOMPurify from 'dompurify'
 
 const DIFFICULTY_COLORS = {
   easy: 'bg-green-600',
@@ -14,22 +16,23 @@ const TheoryCard = ({ question }) => {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = (text) => {
-    navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    copyToClipboard(
+      text,
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1500) },
+      () => {}
+    )
   }
 
   const difficulty = (question.difficulty || 'medium').toLowerCase()
   const difficultyColor = DIFFICULTY_COLORS[difficulty] || DIFFICULTY_COLORS.medium
   const tags = question.tags || []
-  const hasTable = question.tableHeaders && question.tableHeaders.length > 0;
+  const hasTable = question.tableHeaders && question.tableHeaders.length > 0
   const hasCode = question.code || question.starterCode
 
   return (
     <div className={`rounded-lg border transition-all ${
       darkMode ? 'border-gray-700 bg-gray-800 hover:border-gray-600' : 'border-gray-200 bg-white hover:border-gray-300'
     }`}>
-      {/* Header */}
       <button
         onClick={() => setExpanded(!expanded)}
         className="flex w-full items-start gap-4 p-5 text-left"
@@ -42,8 +45,8 @@ const TheoryCard = ({ question }) => {
             <span className={`rounded px-2 py-0.5 text-xs font-medium text-white ${difficultyColor}`}>
               {question.difficulty || 'Medium'}
             </span>
-            {tags.map((tag, i) => (
-              <span key={i} className={`rounded px-2 py-0.5 text-xs ${
+            {tags.map((tag) => (
+              <span key={tag} className={`rounded px-2 py-0.5 text-xs ${
                 darkMode ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'
               }`}>
                 {tag}
@@ -64,25 +67,21 @@ const TheoryCard = ({ question }) => {
         </div>
       </button>
 
-      {/* Expanded Content */}
       {expanded && (
         <div className={`border-t px-5 py-4 space-y-4 ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
-          {/* Explanation */}
           {question.explanation && (
             <div>
               <p className={`text-sm leading-relaxed ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}
-                 dangerouslySetInnerHTML={{ __html: question.explanation }} />
+                 dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(question.explanation || '') }} />
             </div>
           )}
 
-          {/* Answer text fallback */}
           {question.answerText && !question.explanation && (
             <p className={`text-sm leading-relaxed ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
               {question.answerText}
             </p>
           )}
 
-          {/* Code */}
           {hasCode && (
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -108,7 +107,6 @@ const TheoryCard = ({ question }) => {
             </div>
           )}
 
-          {/* Table */}
           {hasTable && (
             <div>
               <div className="mb-2 flex items-center gap-2 text-sm font-medium">
@@ -119,18 +117,18 @@ const TheoryCard = ({ question }) => {
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className={darkMode ? 'bg-gray-700/50' : 'bg-gray-50'}>
-                      {question.tableHeaders.map((header, i) => (
-                        <th key={i} className={`px-4 py-2 text-left font-medium ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                      {question.tableHeaders.map((header) => (
+                        <th key={header} className={`px-4 py-2 text-left font-medium ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                           {header}
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {question.tableRows.map((row, i) => (
-                      <tr key={i} className={`border-t ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
-                        {row.map((cell, j) => (
-                          <td key={j} className={`px-4 py-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                    {question.tableRows.map((row, rowIndex) => (
+                      <tr key={`row-${rowIndex}`} className={`border-t ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
+                        {row.map((cell, cellIndex) => (
+                          <td key={`cell-${rowIndex}-${cellIndex}`} className={`px-4 py-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                             {cell}
                           </td>
                         ))}
@@ -142,7 +140,6 @@ const TheoryCard = ({ question }) => {
             </div>
           )}
 
-          {/* Note/Tip/Warn */}
           {question.note && (
             <div className={`rounded-lg border-l-4 border-blue-500 px-4 py-3 text-sm ${
               darkMode ? 'bg-blue-900/10' : 'bg-blue-50'

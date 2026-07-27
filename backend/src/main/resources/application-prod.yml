@@ -1,0 +1,52 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/interview_hub
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+
+logging:
+  level:
+    root: WARN
+    com.interviewhub: INFO
+  pattern:
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/application.log
+    max-size: 50MB
+    max-history: 30
+
+server:
+  compression:
+    enabled: true
+    min-response-size: 1024
+  error:
+    include-stacktrace: never
+    include-binding-errors: never
+    include-message: always
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  oauth2:
+    github:
+      redirect-uri: ${GITHUB_REDIRECT_URI}
+    google:
+      redirect-uri: ${GOOGLE_REDIRECT_URI}
+  external:
+    file-upload-path: ${FILE_UPLOAD_PATH:/data/uploads}

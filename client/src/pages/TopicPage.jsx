@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { BookOpen, CheckCircle2, Code2, ClipboardList, Map } from 'lucide-react'
 import Navbar from '../components/ui/Navbar'
@@ -6,7 +6,7 @@ import Sidebar from '../components/ui/Sidebar'
 import CodingCard from '../components/interview/CodingCard'
 import TheoryCard from '../components/interview/TheoryCard'
 import { useUIStore } from '../store/uiStore'
-import { progressAPI, questionsAPI } from '../services/api'
+import { useTopicData } from '../hooks/useTopicData'
 
 const tabs = [
   { key: 'theory', label: 'Theory', icon: BookOpen },
@@ -20,12 +20,9 @@ const TopicPage = () => {
   const [searchParams] = useSearchParams()
   const { darkMode, sidebarOpen } = useUIStore()
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'theory')
-  const [questions, setQuestions] = useState([])
-  const [roadmap, setRoadmap] = useState([])
-  const [progress, setProgress] = useState({})
-  const [loading, setLoading] = useState(true)
+  const { questions, roadmap, progress, loading, markDone } = useTopicData(topic)
 
-  const title = useMemo(() => topic.replace(/_/g, ' ').toUpperCase(), [topic])
+  const title = useMemo(() => topic.replaceAll('_', ' ').toUpperCase(), [topic])
 
   useEffect(() => {
     const tab = searchParams.get('tab')
@@ -33,38 +30,6 @@ const TopicPage = () => {
       setActiveTab(tab)
     }
   }, [searchParams])
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true)
-      try {
-        const [questionRes, roadmapRes, progressRes] = await Promise.all([
-          questionsAPI.getQuestionsByTopic(topic),
-          questionsAPI.getRoadmap(topic),
-          progressAPI.getAllProgress(),
-        ])
-
-        setQuestions(Array.isArray(questionRes.data) ? questionRes.data : [])
-        setRoadmap(Array.isArray(roadmapRes.data) ? roadmapRes.data : [])
-        setProgress(
-          Object.fromEntries(
-            progressRes.data
-              .filter((item) => item.topic === topic)
-              .map((item) => [item.stepName, item.status])
-          )
-        )
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    load()
-  }, [topic])
-
-  const markDone = async (stepName) => {
-    const res = await progressAPI.updateProgress(topic, stepName, { status: 'done' })
-    setProgress((current) => ({ ...current, [res.data.stepName]: res.data.status }))
-  }
 
   const filteredQuestions = questions.filter((question) => {
     if (activeTab === 'roadmap') return false
@@ -104,13 +69,13 @@ const TopicPage = () => {
                     type="button"
                     key={tab.key}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`flex items-center justify-between rounded border px-4 py-3 text-left ${
-                      activeTab === tab.key
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : darkMode
-                          ? 'border-gray-700 bg-gray-800'
-                          : 'border-gray-200 bg-gray-50'
-                    }`}
+                    className={(() => {
+                      let baseClasses = 'flex items-center justify-between rounded border px-4 py-3 text-left '
+                      if (activeTab === tab.key) {
+                        return baseClasses + 'border-blue-500 bg-blue-600 text-white'
+                      }
+                      return baseClasses + (darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-gray-50')
+                    })()}
                   >
                     <span className="flex items-center gap-2">
                       <Icon size={18} />
@@ -139,7 +104,6 @@ const TopicPage = () => {
               <div className="space-y-4">
                 {filteredQuestions.length === 0 && <EmptyState label="No questions have been added for this section yet." />}
                 {filteredQuestions.map((question) => {
-                  // Use question.question for new template format, fallback to questionText for old format
                   const cardData = {
                     ...question,
                     question: question.title || question.question || question.questionText,
