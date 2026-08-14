@@ -7,21 +7,22 @@ AI-powered interview preparation platform. Practice DSA, system design, and codi
 ## Table of Contents
 
 1. [Architecture Overview](#architecture-overview)
-2. [Application Flow](#application-flow)
-3. [Project Structure](#project-structure)
-4. [Tech Stack](#tech-stack)
-5. [Prerequisites](#prerequisites)
-6. [Local Setup](#local-setup)
-7. [Environment Variables](#environment-variables)
-8. [API Reference](#api-reference)
-9. [Frontend Pages & Components](#frontend-pages--components)
-10. [State Management](#state-management)
-11. [AI Services](#ai-services)
-12. [Security Model](#security-model)
-13. [Database Schema](#database-schema)
-14. [Testing](#testing)
-15. [CI/CD](#cicd)
-16. [Design Principles](#design-principles)
+2. [Screenshots](#screenshots)
+3. [Application Flow](#application-flow)
+4. [Project Structure](#project-structure)
+5. [Tech Stack](#tech-stack)
+6. [Prerequisites](#prerequisites)
+7. [Local Setup](#local-setup)
+8. [Environment Variables](#environment-variables)
+9. [API Reference](#api-reference)
+10. [Frontend Pages & Components](#frontend-pages--components)
+11. [State Management](#state-management)
+12. [AI Services](#ai-services)
+13. [Security Model](#security-model)
+14. [Database Schema](#database-schema)
+15. [Testing](#testing)
+16. [CI/CD](#cicd)
+17. [Design Principles](#design-principles)
 
 ---
 
@@ -61,6 +62,17 @@ AI-powered interview preparation platform. Practice DSA, system design, and codi
               │  Ollama (local)  │  │  (pgvector ext.)   │
               └──────────────────┘  └───────────────────┘
 ```
+
+---
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Landing page](assets/landing-page.png) Landing page | ![Home page](assets/home-page.png) Home |
+| ![Login page](assets/login-page.png) Login | ![Chat page](assets/chat-page.png) AI chat |
+| ![Coding playground](assets/coding-playground.png) Playground | ![Java questions](assets/questions-java.png) Question bank |
+| ![Admin dashboard](assets/admin-dashboard.png) Admin dashboard | |
 
 ---
 
@@ -229,7 +241,8 @@ interview-hub/
 | **Document parsing** | Apache PDFBox, Apache POI (DOCX), CommonMark (MD) |
 | **Frontend tests** | Vitest, React Testing Library, jsdom |
 | **Backend tests** | JUnit 5, Mockito, Spring Security Test, MockMvc |
-| **Infra** | Docker Compose (Postgres), Netlify (frontend), self-hosted backend |
+| **Infra** | Docker Compose (Postgres, or full stack incl. Redis/Ollama), Netlify (frontend), Docker Hub + self-hosted backend |
+| **Redis** | `spring-boot-starter-data-redis` dependency + config are present (also spun up in CI and `backend/docker-compose.yml`), but no service currently reads/writes it — no caching logic is wired up yet |
 
 ---
 
@@ -257,6 +270,8 @@ cd interview-hub
 docker-compose up -d
 ```
 This starts PostgreSQL on port **5433** (mapped from container 5432) with database `interviewdb`.
+
+> **Alternative:** `backend/docker-compose.yml` spins up the full stack instead — Postgres, Redis, the backend itself, and (with `--profile with-ollama`) Ollama — useful for a one-command environment, but it uses different defaults (DB `interview_hub`, Postgres port `5432`). Pick one compose file, not both, to avoid port/DB-name conflicts.
 
 ### 3. Start Ollama (optional — for local AI)
 ```bash
@@ -560,6 +575,12 @@ app:
 - Filter chain: `JwtAuthenticationFilter` → validates token → loads `UserDetails` via `loadUserById` → populates `SecurityContextHolder`
 - Frontend stores token in `localStorage` under key `auth_token`; attaches it as `Authorization: Bearer <token>` on every request
 
+### OAuth (GitHub / Google) — UI only, not wired up yet
+
+- `LoginPage` renders "Continue with GitHub/Google" buttons that redirect to `/api/auth/:provider`
+- `AppProperties` has `oauth2.github`/`oauth2.google` client-id/secret/redirect-uri settings (read from the `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` env vars)
+- However, the backend has **no** `/api/auth/github`, `/api/auth/google`, or OAuth2 callback endpoints implemented (`AuthController` only exposes `signup`, `login`, `change-password`, `forgot-password`, `reset-password`) — clicking those buttons currently has no working backend to redirect to. Email/password signup is the only functional auth path today.
+
 ### Password Security
 
 - Passwords hashed with **BCrypt strength 12** via Spring's `PasswordEncoder` bean
@@ -682,15 +703,17 @@ Runs on **GitHub Actions** (`.github/workflows/ci-test.yml`) on every push and p
 
 ### Continuous Deployment (CD)
 
-Triggered after successful CI completion (`.github/workflows/cd-deploy.yml`). Automatically triggered on successful CI completion to `main` branch, or manually via workflow dispatch.
+Defined in `.github/workflows/cd-deploy.yml`, triggered either automatically when the CI workflow finishes on `main`, or manually via workflow dispatch.
 
-| Job | Purpose | Deployment |
-|---|---|---|
-| **deploy-decision** | Evaluates CI status and determines if deployment should proceed | Decision gate |
-| **push-docker-image** | Authenticates to Docker Hub and builds/pushes backend image to registry with tags (latest, branch, commit SHA) | Docker Hub registry |
-| **deploy-staging** | SSH-based deployment to staging environment with health checks and Slack notifications | Staging server |
-| **deploy-production** | Blue-green deployment to production with smoke tests, Slack notifications, and automatic rollback on failure | Production server |
-| **rollback-production** | Automatic rollback to previous image if production deployment fails | Production server |
+| Job | Purpose | Deployment | Runs when |
+|---|---|---|---|
+| **deploy-decision** | Evaluates CI status and determines if deployment should proceed | Decision gate | CI success on `main`, or manual dispatch |
+| **push-docker-image** | Authenticates to Docker Hub and builds/pushes backend image to registry with tags (latest, branch, commit SHA) | Docker Hub registry | Automatically, whenever `deploy-decision` passes |
+| **deploy-staging** | SSH-based deployment to staging environment with health checks and Slack notifications | Staging server | Manual dispatch only (`environment: staging`) |
+| **deploy-production** | Blue-green deployment to production with smoke tests, Slack notifications, and automatic rollback on failure | Production server | Manual dispatch only (`environment: production`) |
+| **rollback-production** | Automatic rollback to previous image if production deployment fails | Production server | Automatically, if `deploy-production` fails |
+
+> **Note:** as written today, the automatic (`workflow_run`) trigger only builds and pushes the Docker image — it does **not** deploy to staging or production, since those two jobs are gated on `github.event_name == 'workflow_dispatch'`. Actually rolling out a new image to a server currently requires manually running the workflow with the desired `environment` input.
 
 ### Required Secrets for CD Pipeline
 
